@@ -321,3 +321,52 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 });
+
+// --- Lead source tagging ---
+// When a visitor arrives from a Google Ads click (gclid/gbraid/wbraid) or a
+// tagged link (utm_*), remember it and add it to every form, so the lead email
+// says where the customer came from. Stored for 90 days so a visitor who
+// clicks an ad today and fills the form later is still credited.
+document.addEventListener('DOMContentLoaded', () => {
+  const KEY = 'lmw_lead_source';
+  const params = new URLSearchParams(location.search);
+  const clickId = params.get('gclid') || params.get('gbraid') || params.get('wbraid') || '';
+  const utmSource = params.get('utm_source') || '';
+  let source = null;
+
+  if (clickId || utmSource) {
+    source = {
+      source: clickId ? 'Google Ads' : utmSource,
+      campaign: params.get('utm_campaign') || '',
+      keyword: params.get('utm_term') || '',
+      click_id: clickId,
+      landing_page: location.pathname,
+      ts: Date.now()
+    };
+    try { localStorage.setItem(KEY, JSON.stringify(source)); } catch (e) {}
+  } else {
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (saved && Date.now() - saved.ts < 90 * 24 * 60 * 60 * 1000) source = saved;
+    } catch (e) {}
+  }
+
+  const fields = {
+    lead_source: source ? source.source : (document.referrer ? 'Website (referral/organic)' : 'Website (direct)'),
+    lead_campaign: source ? source.campaign : '',
+    lead_keyword: source ? source.keyword : '',
+    lead_landing_page: source ? source.landing_page : location.pathname,
+    gclid: source ? source.click_id : ''
+  };
+
+  document.querySelectorAll('form').forEach(form => {
+    Object.keys(fields).forEach(name => {
+      if (!fields[name] || form.querySelector('input[name="' + name + '"]')) return;
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = name;
+      input.value = fields[name];
+      form.appendChild(input);
+    });
+  });
+});
